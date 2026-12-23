@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Obsidian GSync sign-in</title>
+<style>body{font:1.05rem system-ui,sans-serif;max-width:36rem;margin:12vh auto;padding:1.5rem;color-scheme:light dark}a{display:inline-block;padding:.8rem 1.2rem;border:1px solid;border-radius:.5rem}small{display:block;margin-top:2rem}</style>
+</head>
+<body>
+<h1 id="heading">Obsidian GSync</h1>
+<p id="message">Start Google sign-in from the GSync settings inside Obsidian.</p>
+<a id="open" hidden>Open Obsidian</a>
+<small>Static callback; it forwards the sign-in response to the Obsidian app on this device. No analytics, external scripts, or application storage.</small>
+<script>
+// Implements the GSync callback protocol: https://github.com/dg0988/ObsidianGSync/blob/main/docs/callback.html
+(() => {
+  const query = new URLSearchParams(location.search);
+  const code = query.get('code');
+  const state = query.get('state') || '';
+  const error = query.get('error');
+  if (!code && !error) return;
+  // Remove the one-time response from this page's address and history.
+  history.replaceState(null, '', location.pathname);
+  if (code && !state) {
+    document.getElementById('message').textContent = 'Missing sign-in state. Start sign-in again in Obsidian.';
+    return;
+  }
+  const parts = [];
+  const separator = state.indexOf('~');
+  if (separator !== -1) {
+    try {
+      let encoded = state.slice(separator + 1).replace(/-/g, '+').replace(/_/g, '/');
+      encoded = encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=');
+      const vault = new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+      if (vault) parts.push('vault=' + encodeURIComponent(vault));
+    } catch (_) { /* GSync can handle a missing vault name. */ }
+  }
+  for (const [key,value] of [['code',code],['state',state],['error',error]]) {
+    if (value) parts.push(key + '=' + encodeURIComponent(value));
+  }
+  const destination = 'obsidian://gsync-auth?' + parts.join('&');
+  document.getElementById('heading').textContent = error ? 'Sign-in not completed' : 'Return to Obsidian';
+  document.getElementById('message').textContent = 'If Obsidian does not open automatically, tap the button.';
+  const button = document.getElementById('open');
+  button.href = destination;
+  button.hidden = false;
+  setTimeout(() => { location.href = destination; }, 250);
+})();
+</script>
+</body>
+</html>
